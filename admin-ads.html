@@ -5,203 +5,410 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>MiniTube Ads Admin</title>
+
 <style>
 *{box-sizing:border-box}
-body{margin:0;background:#0f0f0f;color:white;font-family:Arial;padding:18px}
+body{
+ margin:0;background:#0f0f0f;color:white;
+ font-family:Arial,sans-serif;padding:16px
+}
 .wrap{max-width:950px;margin:auto}
-header{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px}
-.logo{color:#ff0033;font-size:23px;font-weight:bold}
-button{background:#ff0033;color:white;border:0;border-radius:7px;padding:11px 15px;cursor:pointer;font-weight:bold}
+header{
+ display:flex;justify-content:space-between;
+ align-items:center;gap:10px;flex-wrap:wrap
+}
+.logo{font-size:22px;color:#ff0033;font-weight:bold}
+button{
+ background:#ff0033;color:white;border:0;
+ border-radius:7px;padding:11px 15px;
+ font-weight:bold;cursor:pointer
+}
 button:disabled{opacity:.5}
 .secondary{background:#333}
 .reject{background:#a52222}
-.card{background:#181818;border:1px solid #333;border-radius:12px;padding:17px;margin:15px 0}
-input{background:#111;border:1px solid #444;color:white;padding:12px;width:100%;border-radius:7px;margin:8px 0}
-video{width:100%;max-height:350px;background:black;border-radius:8px;margin-top:12px}
-small,.muted{color:#aaa}
-.actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:15px}
-.status{color:#ffb347;font-weight:bold}
-#msg{padding:12px;background:#222;border-radius:8px;margin:15px 0;white-space:pre-wrap}
-.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-@media(max-width:550px){.grid{grid-template-columns:1fr}}
+.card{
+ background:#181818;border:1px solid #333;
+ border-radius:12px;padding:16px;margin:15px 0
+}
+.grid{
+ display:grid;grid-template-columns:1fr 1fr;gap:12px
+}
+@media(max-width:550px){
+ .grid{grid-template-columns:1fr}
+}
+.stat{font-size:26px;font-weight:bold}
+.muted,small{color:#aaa}
+.status{font-weight:bold;color:#ffb347}
+video{
+ width:100%;max-height:350px;background:black;
+ border-radius:8px;margin-top:12px
+}
+.actions{display:flex;gap:9px;flex-wrap:wrap;margin-top:15px}
+#msg{
+ padding:13px;background:#222;border-radius:8px;
+ margin:15px 0;white-space:pre-wrap
+}
+.hidden{display:none}
 </style>
 </head>
+
 <body>
 <div class="wrap">
 
 <header>
-  <div class="logo">▶ MiniTube Ads Admin</div>
-  <button class="secondary" onclick="loadCampaigns()">Refresh</button>
+ <div class="logo">▶ MiniTube Ads Admin</div>
+ <div class="actions">
+  <button class="secondary" id="refreshBtn">Refresh</button>
+  <button class="secondary" id="logoutBtn">Logout</button>
+ </div>
 </header>
 
-<div id="msg">Checking admin access...</div>
+<div id="msg">Verifying Admin Security...</div>
 
-<div class="card" id="loginBox" style="display:none">
-  <h3>MiniTube Admin Login</h3>
-  <p class="muted">Pehle MiniTube account mein login karo.</p>
-  <button onclick="location.href='login.html'">Go to Login</button>
+<div id="loginBox" class="card hidden">
+ <h3>Admin Login Required</h3>
+ <p class="muted">Please login to your authorized MiniTube account.</p>
+ <button onclick="location.href='login.html'">Go to Login</button>
 </div>
 
-<div class="grid">
+<div id="dashboard" class="hidden">
+
+ <div class="card">
+  <h3>Authorized Administrator</h3>
+  <p id="adminEmail"></p>
+  <small>Admin account verified through Supabase authentication.</small>
+ </div>
+
+ <div class="grid">
   <div class="card">
-    <h3>Pending Requests</h3>
-    <div id="pendingCount">0</div>
+   <h3>Pending Requests</h3>
+   <div class="stat" id="pendingCount">0</div>
   </div>
+
   <div class="card">
-    <h3>Approved / Active</h3>
-    <div id="approvedCount">0</div>
+   <h3>Approved / Active</h3>
+   <div class="stat" id="approvedCount">0</div>
   </div>
+ </div>
+
+ <div class="card">
+  <h3>All Advertising Campaigns</h3>
+  <div id="campaigns">Loading...</div>
+ </div>
+
 </div>
-
-<div id="campaigns"></div>
-
 </div>
 
 <script>
-const SB = "https://vlzssmuzetcbkmzujecs.supabase.co";
-const KEY = "sb_publishable_tM8cIA2W3eZVc9AOtCtKWg_Suywus3I";
+"use strict";
 
-const msg = document.getElementById("msg");
-const campaigns = document.getElementById("campaigns");
+const SB="https://vlzssmuzetcbkmzujecs.supabase.co";
+
+const KEY="sb_publishable_tM8cIA2W3eZVc9AOtCtKWg_Suywus3I";
+
+const ADMIN_ID="e67326b1-307b-4b40-b2bf-8d56be9c0373";
+
+const WORKER="https://wispy-base-65bb.naradsocial7.workers.dev";
+
+const msg=document.getElementById("msg");
+const campaigns=document.getElementById("campaigns");
+
+let adminVerified=false;
+let busy=false;
 
 function token(){
-  return localStorage.getItem("minitube_access_token");
+ return localStorage.getItem("minitube_access_token");
 }
 
-function setMsg(text){
-  msg.textContent=text;
+function setMsg(t){
+ msg.textContent=t;
 }
 
 function headers(){
-  return {
-    "apikey":KEY,
-    "Authorization":"Bearer "+token(),
-    "Content-Type":"application/json"
-  };
+ return {
+  "apikey":KEY,
+  "Authorization":"Bearer "+token(),
+  "Content-Type":"application/json"
+ };
 }
 
-function esc(value){
-  return String(value ?? "").replace(/[&<>"']/g,c=>({
-    "&":"&amp;","<":"&lt;",">":"&gt;",
-    '"':"&quot;","'":"&#39;"
-  }[c]));
+function esc(v){
+ return String(v??"").replace(/[&<>"']/g,c=>({
+  "&":"&amp;",
+  "<":"&lt;",
+  ">":"&gt;",
+  '"':"&quot;",
+  "'":"&#39;"
+ }[c]));
+}
+
+function money(v){
+ const n=Number(v);
+ return Number.isFinite(n)?"₹"+n.toLocaleString("en-IN"):"Not available";
+}
+
+function showLogin(message){
+ adminVerified=false;
+ document.getElementById("dashboard").classList.add("hidden");
+ document.getElementById("loginBox").classList.remove("hidden");
+ setMsg(message);
+}
+
+async function verifyAdmin(){
+
+ const t=token();
+
+ if(!t){
+  showLogin("Please login first.");
+  return false;
+ }
+
+ setMsg("Checking Admin identity...");
+
+ try{
+
+  const res=await fetch(SB+"/auth/v1/user",{
+   headers:headers()
+  });
+
+  if(!res.ok){
+   showLogin("Login expired. Please login again.");
+   return false;
+  }
+
+  const user=await res.json();
+
+  if(user.id!==ADMIN_ID){
+   showLogin("Access denied. You are not an authorized Admin.");
+   return false;
+  }
+
+  adminVerified=true;
+
+  document.getElementById("loginBox").classList.add("hidden");
+  document.getElementById("dashboard").classList.remove("hidden");
+
+  document.getElementById("adminEmail").textContent=
+   user.email||"Authorized Admin";
+
+  setMsg("Admin security verified successfully.");
+
+  return true;
+
+ }catch(e){
+  showLogin("Network error: "+e.message);
+  return false;
+ }
+}
+
+function safeVideoURL(url){
+
+ try{
+  const u=new URL(url);
+
+  return u.protocol==="https:" &&
+   u.origin===WORKER &&
+   u.pathname.startsWith("/video/");
+
+ }catch(e){
+  return false;
+ }
+}
+
+function dateText(value){
+ if(!value)return "Not set";
+
+ const d=new Date(value);
+
+ return Number.isNaN(d.getTime())
+  ?String(value)
+  :d.toLocaleDateString("en-IN");
+}
+
+function createCard(c){
+
+ const card=document.createElement("div");
+ card.className="card";
+
+ const id=String(c.id||"");
+
+ if(!/^[0-9a-f-]{36}$/i.test(id)){
+  card.textContent="Invalid campaign ID";
+  return card;
+ }
+
+ const video=safeVideoURL(c.ad_video_url||"");
+
+ const videoHTML=video
+  ?`<video controls preload="metadata" src="${esc(c.ad_video_url)}"></video>`
+  :`<p class="muted">Video preview unavailable</p>`;
+
+ let buttons="";
+
+ if(c.status==="pending"){
+  buttons=`
+   <button data-status="approved">Approve</button>
+   <button class="reject" data-status="rejected">Reject</button>
+  `;
+ }
+
+ if(c.status==="approved"){
+  buttons=`<button data-status="active">Activate</button>`;
+ }
+
+ if(c.status==="active"){
+  buttons=`<button class="secondary" data-status="completed">Complete Campaign</button>`;
+ }
+
+ card.innerHTML=`
+  <h3>${esc(c.business_name)}</h3>
+
+  <div class="status">Status: ${esc(c.status)}</div>
+
+  <p><b>Contact:</b> ${esc(c.contact_name)}</p>
+  <p><b>Mobile:</b> ${esc(c.mobile)}</p>
+  <p><b>Email:</b> ${esc(c.email)}</p>
+  <p><b>Category:</b> ${esc(c.business_category)}</p>
+
+  <p><b>Budget:</b> ${esc(money(c.budget))}</p>
+  <p><b>Duration:</b> ${esc(c.ad_duration)} seconds</p>
+  <p><b>Placement:</b> ${esc(c.placement)}</p>
+
+  <p><b>Location:</b> ${esc(c.target_location||"Not specified")}</p>
+  <p><b>Audience:</b> ${esc(c.target_audience||"Not specified")}</p>
+
+  <p><b>Start:</b> ${esc(dateText(c.start_date))}</p>
+  <p><b>End:</b> ${esc(dateText(c.end_date))}</p>
+
+  <p><b>Submitted:</b> ${esc(dateText(c.created_at))}</p>
+
+  ${videoHTML}
+
+  <div class="actions">${buttons}</div>
+ `;
+
+ card.querySelectorAll("[data-status]").forEach(btn=>{
+  btn.addEventListener("click",()=>{
+   changeStatus(id,btn.dataset.status,btn);
+  });
+ });
+
+ return card;
 }
 
 async function loadCampaigns(){
-  if(!token()){
-    document.getElementById("loginBox").style.display="block";
-    setMsg("Login required.");
-    return;
+
+ if(!adminVerified){
+  const ok=await verifyAdmin();
+  if(!ok)return;
+ }
+
+ if(busy)return;
+
+ busy=true;
+ setMsg("Loading campaigns...");
+ campaigns.textContent="Loading...";
+
+ try{
+
+  const res=await fetch(
+   SB+"/rest/v1/ad_campaigns?select=*&order=created_at.desc",
+   {headers:headers()}
+  );
+
+  if(!res.ok){
+   throw new Error(await res.text());
   }
 
-  setMsg("Loading campaigns...");
+  const rows=await res.json();
+
+  document.getElementById("pendingCount").textContent=
+   rows.filter(x=>x.status==="pending").length;
+
+  document.getElementById("approvedCount").textContent=
+   rows.filter(x=>["approved","active"].includes(x.status)).length;
+
   campaigns.innerHTML="";
 
-  try{
-    const res=await fetch(
-      SB+"/rest/v1/ad_campaigns?select=*&order=created_at.desc",
-      {headers:headers()}
-    );
-
-    if(!res.ok){
-      setMsg("Access denied or database error:\n"+await res.text());
-      return;
-    }
-
-    const rows=await res.json();
-
-    document.getElementById("pendingCount").textContent=
-      rows.filter(x=>x.status==="pending").length;
-
-    document.getElementById("approvedCount").textContent=
-      rows.filter(x=>["approved","active"].includes(x.status)).length;
-
-    setMsg("Admin connected. "+rows.length+" campaign(s).");
-
-    if(!rows.length){
-      campaigns.innerHTML='<div class="card">No advertising requests yet.</div>';
-      return;
-    }
-
-    rows.forEach(c=>{
-      const card=document.createElement("div");
-      card.className="card";
-
-      const videoURL=c.ad_video_url || "";
-      const safeVideo=videoURL.startsWith(
-        "https://wispy-base-65bb.naradsocial7.workers.dev/video/"
-      );
-
-      card.innerHTML=`
-        <h3>${esc(c.business_name)}</h3>
-        <div class="status">Status: ${esc(c.status)}</div>
-        <p>Contact: ${esc(c.contact_name)}</p>
-        <p>Mobile: ${esc(c.mobile)}</p>
-        <p>Email: ${esc(c.email)}</p>
-        <p>Category: ${esc(c.business_category)}</p>
-        <p>Budget: ₹${esc(c.budget)}</p>
-        <p>Duration: ${esc(c.ad_duration)} seconds</p>
-        <p>Placement: ${esc(c.placement)}</p>
-        <p>Location: ${esc(c.target_location || "Not specified")}</p>
-        <p>Audience: ${esc(c.target_audience || "Not specified")}</p>
-        <p>Dates: ${esc(c.start_date || "Not set")} – ${esc(c.end_date || "Not set")}</p>
-        <p>Submitted: ${esc(c.created_at)}</p>
-        ${safeVideo?`<video controls preload="metadata" src="${esc(videoURL)}"></video>`:"<p>Video preview unavailable</p>"}
-        <div class="actions">
-          ${c.status==="pending"?`
-            <button onclick="changeStatus('${c.id}','approved')">Approve</button>
-            <button class="reject" onclick="changeStatus('${c.id}','rejected')">Reject</button>
-          `:""}
-          ${c.status==="approved"?`
-            <button onclick="changeStatus('${c.id}','active')">Activate</button>
-          `:""}
-          ${c.status==="active"?`
-            <button class="secondary" onclick="changeStatus('${c.id}','completed')">Complete Campaign</button>
-          `:""}
-        </div>
-      `;
-
-      campaigns.appendChild(card);
-    });
-
-  }catch(e){
-    setMsg("Network error: "+e.message);
+  if(!rows.length){
+   campaigns.textContent="No advertising requests yet.";
+  }else{
+   rows.forEach(c=>{
+    campaigns.appendChild(createCard(c));
+   });
   }
+
+  setMsg("Admin connected. "+rows.length+" campaign(s) loaded.");
+
+ }catch(e){
+  campaigns.textContent="";
+  setMsg("Database error: "+e.message);
+ }finally{
+  busy=false;
+ }
 }
 
-async function changeStatus(id,status){
-  const allowed=["approved","rejected","active","completed"];
-  if(!allowed.includes(status))return;
+async function changeStatus(id,status,button){
 
-  if(!confirm("Campaign status "+status+" karna hai?"))return;
+ const allowed=["approved","rejected","active","completed"];
 
-  try{
-    const res=await fetch(
-      SB+"/rest/v1/ad_campaigns?id=eq."+encodeURIComponent(id),
-      {
-        method:"PATCH",
-        headers:{
-          ...headers(),
-          "Prefer":"return=representation"
-        },
-        body:JSON.stringify({status:status})
-      }
-    );
+ if(!adminVerified || !allowed.includes(status))return;
 
-    if(!res.ok){
-      alert("Update failed:\n"+await res.text());
-      return;
-    }
+ if(!confirm("Campaign status "+status+" karna hai?"))return;
 
-    alert("Campaign status updated: "+status);
-    loadCampaigns();
+ if(button)button.disabled=true;
 
-  }catch(e){
-    alert("Network error: "+e.message);
+ try{
+
+  const res=await fetch(
+   SB+"/rest/v1/ad_campaigns?id=eq."+encodeURIComponent(id),
+   {
+    method:"PATCH",
+    headers:{
+     ...headers(),
+     "Prefer":"return=representation"
+    },
+    body:JSON.stringify({status:status})
+   }
+  );
+
+  if(!res.ok){
+   throw new Error(await res.text());
   }
+
+  const updated=await res.json();
+
+  if(!updated.length){
+   throw new Error("Campaign update nahi hua.");
+  }
+
+  alert("Campaign status updated: "+status);
+
+  await loadCampaigns();
+
+ }catch(e){
+  alert("Update failed: "+e.message);
+  if(button)button.disabled=false;
+ }
 }
+
+document.getElementById("refreshBtn").addEventListener(
+ "click",loadCampaigns
+);
+
+document.getElementById("logoutBtn").addEventListener(
+ "click",()=>{
+  if(confirm("Admin panel se logout karna hai?")){
+   localStorage.removeItem("minitube_access_token");
+   localStorage.removeItem("minitube_refresh_token");
+   localStorage.removeItem("minitube_user");
+   location.href="login.html";
+  }
+ }
+);
 
 loadCampaigns();
+
 </script>
 </body>
 </html>
