@@ -47,7 +47,8 @@ button:disabled{opacity:.5;cursor:not-allowed}
 }
 #message{
   display:none;padding:13px;border-radius:8px;
-  margin-top:15px;line-height:1.5
+  margin-top:15px;line-height:1.6;
+  white-space:pre-wrap;overflow-wrap:anywhere
 }
 .success{display:block!important;background:#12351f;color:#b8f5c8}
 .error{display:block!important;background:#421b1b;color:#ffcaca}
@@ -212,140 +213,183 @@ const progressFill = document.getElementById("progressFill");
 const progressText = document.getElementById("progressText");
 
 function showMessage(text,type){
-  message.textContent=text;
-  message.className=type;
+  message.textContent = text;
+  message.className = type;
 }
 
 function resetProgress(){
-  progressFill.style.width="0%";
-  progressText.textContent="0%";
-  progressBox.style.display="block";
+  progressFill.style.width = "0%";
+  progressText.textContent = "0%";
+  progressBox.style.display = "block";
 }
 
 function formatSize(bytes){
-  return (bytes/1024/1024).toFixed(2)+" MB";
+  return (bytes / 1024 / 1024).toFixed(2) + " MB";
+}
+
+function setProgress(percent,text){
+  progressFill.style.width = percent + "%";
+  progressText.textContent = text;
+}
+
+function finishButton(){
+  submitBtn.disabled = false;
+  submitBtn.textContent = "Submit Advertising Request";
 }
 
 fileInput.addEventListener("change",()=>{
-  const file=fileInput.files[0];
+  const file = fileInput.files[0];
 
-  fileInfo.style.display="none";
-  fileInfo.textContent="";
+  fileInfo.style.display = "none";
+  fileInfo.textContent = "";
 
-  if(!file)return;
+  if(!file) return;
 
-  if(file.size>MAX_SIZE){
-    fileInput.value="";
+  if(file.size > MAX_SIZE){
+    fileInput.value = "";
     showMessage("Video size 50 MB se kam hona chahiye.","error");
     return;
   }
 
-  if(file.type!=="video/mp4" ||
+  if(file.type !== "video/mp4" ||
      !file.name.toLowerCase().endsWith(".mp4")){
-    fileInput.value="";
+    fileInput.value = "";
     showMessage("Sirf MP4 video select karo.","error");
     return;
   }
 
-  fileInfo.textContent=
-    "Selected: "+file.name+" ("+formatSize(file.size)+")";
-  fileInfo.style.display="block";
-  message.style.display="none";
+  fileInfo.textContent =
+    "Selected: " + file.name + " (" + formatSize(file.size) + ")";
+
+  fileInfo.style.display = "block";
+  message.style.display = "none";
 });
 
 form.addEventListener("submit",event=>{
   event.preventDefault();
 
-  const file=fileInput.files[0];
+  const file = fileInput.files[0];
 
   if(!file){
     showMessage("Please select an MP4 video.","error");
     return;
   }
 
-  if(file.size<=0 || file.size>MAX_SIZE){
+  if(file.size <= 0 || file.size > MAX_SIZE){
     showMessage("Video size 50 MB ke andar honi chahiye.","error");
     return;
   }
 
-  const start=form.elements.start_date.value;
-  const end=form.elements.end_date.value;
+  const start = form.elements.start_date.value;
+  const end = form.elements.end_date.value;
 
-  if(start && end && end<start){
+  if(start && end && end < start){
     showMessage("End date start date se pehle nahi ho sakti.","error");
     return;
   }
 
-  const data=new FormData(form);
+  const data = new FormData(form);
 
-  submitBtn.disabled=true;
-  submitBtn.textContent="Uploading...";
-  message.style.display="none";
+  submitBtn.disabled = true;
+  submitBtn.textContent = "Uploading...";
+  message.style.display = "none";
   resetProgress();
 
-  const xhr=new XMLHttpRequest();
+  const xhr = new XMLHttpRequest();
 
-  xhr.open("POST",WORKER_URL+"/api/advertiser-upload");
-  xhr.timeout=180000;
+  xhr.open("POST",WORKER_URL + "/api/advertiser-upload");
+  xhr.timeout = 180000;
 
-  // Upload progress
   xhr.upload.addEventListener("progress",event=>{
     if(event.lengthComputable){
-      const percent=Math.round(
-        (event.loaded/event.total)*100
+      const percent = Math.round(
+        (event.loaded / event.total) * 100
       );
 
-      progressFill.style.width=percent+"%";
-      progressText.textContent=
-        "Uploading video: "+percent+"%";
+      setProgress(percent,"Uploading video: " + percent + "%");
+
+      if(percent === 100){
+        submitBtn.textContent = "Saving Request...";
+      }
     }
   });
 
-  xhr.onload=()=>{
-    submitBtn.disabled=false;
-    submitBtn.textContent="Submit Advertising Request";
+  xhr.onload = ()=>{
+    finishButton();
 
-    let result={};
+    let result = {};
 
     try{
-      result=JSON.parse(xhr.responseText);
-    }catch{}
+      result = JSON.parse(xhr.responseText);
+    }catch(e){
+      result = {
+        error: "Server returned an invalid response.",
+        details: xhr.responseText || "Empty response"
+      };
+    }
 
-    if(xhr.status>=200 && xhr.status<300 && result.success){
-      progressFill.style.width="100%";
-      progressText.textContent="Upload complete: 100%";
+    if(xhr.status >= 200 &&
+       xhr.status < 300 &&
+       result.success === true){
+
+      setProgress(100,"Upload and database save complete: 100%");
 
       form.reset();
-      fileInfo.style.display="none";
+      fileInfo.style.display = "none";
 
       showMessage(
-        "Success! Your ad video has been uploaded and your campaign request has been submitted. MiniTube will review it.",
+        "SUCCESS!\n\n" +
+        "Your advertisement request has been submitted successfully.\n\n" +
+        "Campaign ID: " + (result.id || "Submitted") +
+        "\nStatus: pending\n\n" +
+        "MiniTube team will review your campaign.",
         "success"
       );
+
     }else{
+
+      const errorText =
+        result.error || "Could not save advertising request.";
+
+      const details =
+        result.details ||
+        result.message ||
+        result.hint ||
+        "Server did not provide additional details.";
+
       showMessage(
-        result.error ||
-        "Upload failed. Please try again.",
+        "SUBMISSION FAILED\n\n" +
+        "Error: " + errorText +
+        "\n\nServer Details:\n" + details +
+        "\n\nHTTP Status: " + xhr.status +
+        "\n\nYour selected video is still available. Please share this error screenshot.",
         "error"
       );
+
+      if(xhr.status >= 200 && xhr.status < 300){
+        setProgress(100,"Video received; request save failed.");
+      }
     }
   };
 
-  xhr.onerror=()=>{
-    submitBtn.disabled=false;
-    submitBtn.textContent="Submit Advertising Request";
-    showMessage("Network error. Internet connection check karo.","error");
+  xhr.onerror = ()=>{
+    finishButton();
+    showMessage(
+      "Network error.\nPlease check your internet connection and try again.",
+      "error"
+    );
   };
 
-  xhr.ontimeout=()=>{
-    submitBtn.disabled=false;
-    submitBtn.textContent="Submit Advertising Request";
-    showMessage("Upload timeout. Please try again.","error");
+  xhr.ontimeout = ()=>{
+    finishButton();
+    showMessage(
+      "Upload timeout.\nServer did not respond within 3 minutes. Check the campaign before retrying to avoid duplicate submissions.",
+      "error"
+    );
   };
 
-  xhr.onabort=()=>{
-    submitBtn.disabled=false;
-    submitBtn.textContent="Submit Advertising Request";
+  xhr.onabort = ()=>{
+    finishButton();
     showMessage("Upload cancelled.","error");
   };
 
